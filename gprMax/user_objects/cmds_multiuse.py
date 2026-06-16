@@ -219,6 +219,14 @@ class Waveform(GridUserObject):
                 amp = self.kwargs["amp"]
                 freq = self.kwargs["freq"]
                 ID = self.kwargs["id"]
+                bandwidth = 0.0
+                duration = 0.0
+                if wavetype == "fmcw":
+                    try:
+                        bandwidth = self.kwargs["bandwidth"]
+                        duration = self.kwargs["duration"]
+                    except KeyError:
+                        logger.exception("fmcw waveform requires bandwidth and duration")
             except KeyError:
                 logger.exception(
                     self.params_str() + (" builtin waveforms require exactly four parameters.")
@@ -239,6 +247,8 @@ class Waveform(GridUserObject):
             w.type = wavetype
             w.amp = amp
             w.freq = freq
+            w.bandwidth = bandwidth
+            w.duration = duration
 
             logger.info(
                 self.grid_name(grid)

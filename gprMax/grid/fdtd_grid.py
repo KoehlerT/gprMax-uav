@@ -1027,6 +1027,10 @@ class FDTDGrid:
                 elif waveform.type == "user":
                     results["error"] = "user waveform detected."
 
+                elif waveform.type == "fmcw":
+                    # why 4x?
+                    results["maxfreq"].append(4* (waveform.freq + waveform.bandwidth))
+
                 else:
                     # Time to analyse waveform - 4*pulse_width as using entire
                     # time window can result in demanding FFT

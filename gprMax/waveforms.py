@@ -28,6 +28,7 @@ class Waveform:
     """Definitions of waveform shapes that can be used with sources."""
 
     types = [
+        "fmcw",
         "gaussian",
         "gaussiandot",
         "gaussiandotnorm",
@@ -57,6 +58,8 @@ class Waveform:
         self.type = None
         self.amp = 1
         self.freq = None
+        self.bandwidth = 0
+        self.duration = 0
         self.userfunc = None
         self.chi = 0
         self.zeta = 0
@@ -94,7 +97,15 @@ class Waveform:
         self.calculate_coefficients()
 
         # Waveforms
-        if self.type == "gaussian":
+        if self.type == "fmcw":
+            duration = getattr(self, 'duration', 0.0)
+            bandwidth = getattr(self, 'bandwidth', 0.0)
+            
+            if duration == 0.0:
+                raise ValueError(f"FMCW Waveform at {self.freq} '{self.ID}' has a duration of 0.0! Verify that the attribute isn't being lost during gprMax object copying.")
+            
+            ampvalue = np.sin(2 * np.pi * ( self.freq * time + 0.5 * (self.bandwidth/self.duration) * time**2))
+        elif self.type == "gaussian":
             delay = time - self.chi
             ampvalue = np.exp(-self.zeta * delay**2)
 
