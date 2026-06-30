@@ -62,13 +62,27 @@ def process_multicmds(multicmds):
     if multicmds[cmdname] is not None:
         for cmdinstance in multicmds[cmdname]:
             tmp = cmdinstance.split()
-            if len(tmp) != 4:
+            if len(tmp) != 4 and tmp[0] != "fmcw":
                 logger.exception(
                     "'" + cmdname + ": " + " ".join(tmp) + "'" + " requires exactly four parameters"
                 )
                 raise ValueError
-
-            waveform = Waveform(wave_type=tmp[0], amp=float(tmp[1]), freq=float(tmp[2]), id=tmp[3])
+            elif tmp[0] == "fmcw" and len(tmp) != 6:
+              logger.exception(
+                    "'" + cmdname + ": " + " ".join(tmp) + "'" + " FMCW requires exactly six parameters"
+                )
+              raise ValueError
+            
+            waveform = None
+            if tmp[0].strip().lower() != "fmcw":
+                logger.info("Add waveform")
+                waveform = Waveform(wave_type=tmp[0], amp=float(tmp[1]), freq=float(tmp[2]), id=tmp[3])
+            else:
+                logger.info("Add FMCW")
+                waveform = Waveform(wave_type=tmp[0], amp=float(tmp[1]), freq=float(tmp[2]), id=tmp[3], bandwidth=float(tmp[4]), duration=float(tmp[5]))
+                waveform.bandwidth = float(tmp[4])
+                waveform.duration = float(tmp[5])
+            
             scene_objects.append(waveform)
 
     cmdname = "#voltage_source"
