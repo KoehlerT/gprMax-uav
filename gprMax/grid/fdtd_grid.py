@@ -133,6 +133,8 @@ class FDTDGrid:
         self.discreteplanewaves: List[DiscretePlaneWave] = []
         self.rxs: List[Rx] = []
         self.snapshots = []  # List[Snapshot]
+        self.nearfield_surfaces = []  # List[NearfieldSurface]
+        self.farfield_rxs = []  # List[FarfieldRx]
 
         self.averagevolumeobjects = True
 

@@ -54,6 +54,95 @@ def store_outputs(G: FDTDGrid, iteration: int):
         tl.Vtotal[iteration] = tl.voltage[tl.antpos]
         tl.Itotal[iteration] = tl.current[tl.antpos]
 
+    # Store nearfield surface data
+    store_nearfield_surfaces(G, iteration)
+
+
+def store_nearfield_surfaces(G: FDTDGrid, iteration: int):
+    """Stores tangential E and H fields on nearfield surfaces.
+
+    Args:
+        G: FDTDGrid class describing a grid in a model.
+        iteration: Current time step iteration.
+    """
+    if not G.nearfield_surfaces:
+        return
+
+    Ex, Ey, Ez, Hx, Hy, Hz = G.Ex, G.Ey, G.Ez, G.Hx, G.Hy, G.Hz
+
+    for nf_surface in G.nearfield_surfaces:
+        lower = nf_surface.lower
+        upper = nf_surface.upper
+
+        # Face at x = lower (normal in -x direction)
+        # Tangential components: Ey, Ez, Hy, Hz
+        x = lower[0]
+        for y in range(lower[1], upper[1] + 1):
+            for z in range(lower[2], upper[2] + 1):
+                yi = y - lower[1]
+                zi = z - lower[2]
+                nf_surface.fields['x_lower']['Ey'][yi, zi, iteration] = Ey[x, y, z]
+                nf_surface.fields['x_lower']['Ez'][yi, zi, iteration] = Ez[x, y, z]
+                nf_surface.fields['x_lower']['Hy'][yi, zi, iteration] = Hy[x, y, z]
+                nf_surface.fields['x_lower']['Hz'][yi, zi, iteration] = Hz[x, y, z]
+
+        # Face at x = upper (normal in +x direction)
+        x = upper[0]
+        for y in range(lower[1], upper[1] + 1):
+            for z in range(lower[2], upper[2] + 1):
+                yi = y - lower[1]
+                zi = z - lower[2]
+                nf_surface.fields['x_upper']['Ey'][yi, zi, iteration] = Ey[x, y, z]
+                nf_surface.fields['x_upper']['Ez'][yi, zi, iteration] = Ez[x, y, z]
+                nf_surface.fields['x_upper']['Hy'][yi, zi, iteration] = Hy[x, y, z]
+                nf_surface.fields['x_upper']['Hz'][yi, zi, iteration] = Hz[x, y, z]
+
+        # Face at y = lower (normal in -y direction)
+        # Tangential components: Ex, Ez, Hx, Hz
+        y = lower[1]
+        for x in range(lower[0], upper[0] + 1):
+            for z in range(lower[2], upper[2] + 1):
+                xi = x - lower[0]
+                zi = z - lower[2]
+                nf_surface.fields['y_lower']['Ex'][xi, zi, iteration] = Ex[x, y, z]
+                nf_surface.fields['y_lower']['Ez'][xi, zi, iteration] = Ez[x, y, z]
+                nf_surface.fields['y_lower']['Hx'][xi, zi, iteration] = Hx[x, y, z]
+                nf_surface.fields['y_lower']['Hz'][xi, zi, iteration] = Hz[x, y, z]
+
+        # Face at y = upper (normal in +y direction)
+        y = upper[1]
+        for x in range(lower[0], upper[0] + 1):
+            for z in range(lower[2], upper[2] + 1):
+                xi = x - lower[0]
+                zi = z - lower[2]
+                nf_surface.fields['y_upper']['Ex'][xi, zi, iteration] = Ex[x, y, z]
+                nf_surface.fields['y_upper']['Ez'][xi, zi, iteration] = Ez[x, y, z]
+                nf_surface.fields['y_upper']['Hx'][xi, zi, iteration] = Hx[x, y, z]
+                nf_surface.fields['y_upper']['Hz'][xi, zi, iteration] = Hz[x, y, z]
+
+        # Face at z = lower (normal in -z direction)
+        # Tangential components: Ex, Ey, Hx, Hy
+        z = lower[2]
+        for x in range(lower[0], upper[0] + 1):
+            for y in range(lower[1], upper[1] + 1):
+                xi = x - lower[0]
+                yi = y - lower[1]
+                nf_surface.fields['z_lower']['Ex'][xi, yi, iteration] = Ex[x, y, z]
+                nf_surface.fields['z_lower']['Ey'][xi, yi, iteration] = Ey[x, y, z]
+                nf_surface.fields['z_lower']['Hx'][xi, yi, iteration] = Hx[x, y, z]
+                nf_surface.fields['z_lower']['Hy'][xi, yi, iteration] = Hy[x, y, z]
+
+        # Face at z = upper (normal in +z direction)
+        z = upper[2]
+        for x in range(lower[0], upper[0] + 1):
+            for y in range(lower[1], upper[1] + 1):
+                xi = x - lower[0]
+                yi = y - lower[1]
+                nf_surface.fields['z_upper']['Ex'][xi, yi, iteration] = Ex[x, y, z]
+                nf_surface.fields['z_upper']['Ey'][xi, yi, iteration] = Ey[x, y, z]
+                nf_surface.fields['z_upper']['Hx'][xi, yi, iteration] = Hx[x, y, z]
+                nf_surface.fields['z_upper']['Hy'][xi, yi, iteration] = Hy[x, y, z]
+
 
 # TODO: Add type information for grid (without a circular dependency)
 def write_hdf5_outputfile(outputfile: Path, title: str, model):
@@ -162,6 +251,27 @@ def write_hd5_data(basegrp, grid, is_subgrid=False):
 
         for output in rx.outputs:
             basegrp["rxs/rx" + str(rxindex + 1) + "/" + output] = rx.outputs[output]
+
+    # Write farfield receivers
+    if grid.farfield_rxs:
+        # Ensure consistent ordering
+        grid.farfield_rxs.sort(key=lambda ff: ff.ID)
+
+        for ffindex, ff in enumerate(grid.farfield_rxs):
+            grp = basegrp.create_group("farfield_rxs/frx" + str(ffindex + 1))
+            if ff.ID:
+                grp.attrs["Name"] = ff.ID
+            grp.attrs["Position"] = (
+                ff.coord[0],
+                ff.coord[1],
+                ff.coord[2],
+            )
+            grp.attrs["SurfaceID"] = ff.surface_id
+
+            for output in ff.outputs:
+                if ff.outputs[output] is not None:
+                    # Store time-domain data (real-valued)
+                    basegrp["farfield_rxs/frx" + str(ffindex + 1) + "/" + output] = ff.outputs[output]
 
 
 def Ix(x, y, z, Hx, Hy, Hz, G):

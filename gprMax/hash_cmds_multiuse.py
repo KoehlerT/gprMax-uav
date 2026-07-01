@@ -20,7 +20,6 @@
 import logging
 
 from .user_objects.cmds_multiuse import (
-    PMLCFS,
     AddDebyeDispersion,
     AddDrudeDispersion,
     AddLorentzDispersion,
@@ -28,11 +27,14 @@ from .user_objects.cmds_multiuse import (
     DiscretePlaneWaveAxial,
     DiscretePlaneWaveVector,
     ExcitationFile,
+    FarfieldRx,
     HertzianDipole,
     MagneticDipole,
     Material,
     MaterialList,
     MaterialRange,
+    NearfieldSurface,
+    PMLCFS,
     Rx,
     RxArray,
     SoilPeplinski,
@@ -411,6 +413,44 @@ def process_multicmds(multicmds):
 
             rx_array = RxArray(p1=p1, p2=p2, dl=dl)
             scene_objects.append(rx_array)
+
+    cmdname = "#nearfield_surface"
+    if multicmds[cmdname] is not None:
+        for cmdinstance in multicmds[cmdname]:
+            tmp = cmdinstance.split()
+            if len(tmp) != 7:
+                logger.exception(
+                    "'" + cmdname + ": " + " ".join(tmp) + "'" + " requires exactly seven parameters"
+                )
+                raise ValueError
+
+            p1 = (float(tmp[0]), float(tmp[1]), float(tmp[2]))
+            p2 = (float(tmp[3]), float(tmp[4]), float(tmp[5]))
+            nf_surface = NearfieldSurface(p1=p1, p2=p2, id=tmp[6])
+
+            scene_objects.append(nf_surface)
+
+    cmdname = "#farfield_rx"
+    if multicmds[cmdname] is not None:
+        for cmdinstance in multicmds[cmdname]:
+            tmp = cmdinstance.split()
+            if len(tmp) < 4:
+                logger.exception(
+                    "'" + cmdname + ": " + " ".join(tmp) + "'" + " requires at least four parameters"
+                )
+                raise ValueError
+
+            p1 = (float(tmp[0]), float(tmp[1]), float(tmp[2]))
+            surface_id = tmp[3]
+
+            if len(tmp) == 4:
+                ff_rx = FarfieldRx(p1=p1, surface_id=surface_id)
+            elif len(tmp) == 5:
+                ff_rx = FarfieldRx(p1=p1, surface_id=surface_id, id=tmp[4])
+            else:
+                ff_rx = FarfieldRx(p1=p1, surface_id=surface_id, id=tmp[4], outputs=tmp[5:])
+
+            scene_objects.append(ff_rx)
 
     cmdname = "#snapshot"
     if multicmds[cmdname] is not None:
