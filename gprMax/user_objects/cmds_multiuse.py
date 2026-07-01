@@ -1575,6 +1575,165 @@ class RxArray(GridUserObject):
                     receiver.build(grid)
 
 
+class NearfieldSurface(GridUserObject):
+    """Defines a rectangular closed surface for nearfield-to-farfield transformation.
+
+    The surface is defined by a rectangular box. The tangential electric and magnetic
+    fields on this surface will be recorded during the simulation and can later be
+    used to compute farfield patterns at arbitrary observation points.
+
+    Attributes:
+        p1: tuple required for lower corner (x, y, z) of the rectangular box.
+        p2: tuple required for upper corner (x, y, z) of the rectangular box.
+        id: string required as identifier for the nearfield surface.
+    """
+
+    @property
+    def order(self):
+        return 9
+
+    @property
+    def hash(self):
+        return "#nearfield_surface"
+
+    def __init__(
+        self,
+        p1: Tuple[float, float, float],
+        p2: Tuple[float, float, float],
+        id: str,
+    ):
+        super().__init__(p1=p1, p2=p2, id=id)
+
+        self.lower_point = p1
+        self.upper_point = p2
+        self.id = id
+
+    def build(self, grid: FDTDGrid):
+        # Check position of the surface
+        uip = self._create_uip(grid)
+        point_within_grid, discretised_lower_point = uip.check_src_rx_point(
+            self.lower_point, self.params_str(), "lower"
+        )
+        _, discretised_upper_point = uip.check_src_rx_point(
+            self.upper_point, self.params_str(), "upper"
+        )
+
+        if not point_within_grid:
+            raise ValueError(
+                f"{self.params_str()} the surface must be within the simulation domain."
+            )
+
+        # Ensure lower point is actually lower than upper point
+        if any(discretised_lower_point > discretised_upper_point):
+            raise ValueError(
+                f"{self.params_str()} the lower coordinates should be less than the upper coordinates."
+            )
+
+        # Create nearfield surface object
+        from gprMax.receivers import NearfieldSurface as NearfieldSurfaceUser
+
+        nf_surface = NearfieldSurfaceUser()
+        nf_surface.lower = discretised_lower_point
+        nf_surface.upper = discretised_upper_point
+
+        if self.id is None:
+            x, y, z = uip.discretise_static_point(self.lower_point)
+            xf, yf, zf = uip.discretise_static_point(self.upper_point)
+            nf_surface.ID = f"{nf_surface.__class__.__name__}({x},{y},{z})_to_({xf},{yf},{zf})"
+        else:
+            nf_surface.ID = self.id
+
+        # Initialize field storage arrays
+        # Store tangential E and H fields on all 6 faces of the box
+        # Each face will have its own field components
+        nf_surface.initialize_field_storage(grid)
+
+        grid.nearfield_surfaces.append(nf_surface)
+
+        xs, ys, zs = uip.round_to_grid_static_point(self.lower_point)
+        xf, yf, zf = uip.round_to_grid_static_point(self.upper_point)
+
+        logger.info(
+            f"{self.grid_name(grid)}Nearfield surface"
+            f" from {xs:g}m, {ys:g}m, {zs:g}m to"
+            f" {xf:g}m, {yf:g}m, {zf:g}m with ID '{nf_surface.ID}' created."
+        )
+
+
+class FarfieldRx(GridUserObject):
+    """Defines a farfield receiver for nearfield-to-farfield transformation.
+
+    The farfield receiver specifies a point in space where the farfield pattern
+    will be computed using the nearfield data collected on a specified surface.
+
+    Attributes:
+        p1: tuple required for position (x, y, z) of the farfield observation point.
+        surface_id: string required for the ID of the nearfield surface to use.
+        id: optional string used as identifier for the farfield receiver.
+        outputs: optional list of outputs for farfield receiver. It can be any
+                    selection from Ex, Ey, Ez, Hx, Hy, Hz. Default is all components.
+    """
+
+    @property
+    def order(self):
+        return 11
+
+    @property
+    def hash(self):
+        return "#farfield_rx"
+
+    def __init__(
+        self,
+        p1: Tuple[float, float, float],
+        surface_id: str,
+        id: Optional[str] = None,
+        outputs: Optional[List[str]] = None,
+    ):
+        super().__init__(p1=p1, surface_id=surface_id, id=id, outputs=outputs)
+
+        self.point = p1
+        self.surface_id = surface_id
+        self.id = id
+        self.outputs = outputs
+
+    def build(self, grid: FDTDGrid):
+        # Create farfield receiver object
+        from gprMax.receivers import FarfieldRx as FarfieldRxUser
+
+        ff_rx = FarfieldRxUser()
+        ff_rx.coord = np.array(self.point, dtype=np.float64)
+        ff_rx.surface_id = self.surface_id
+
+        if self.id is None:
+            ff_rx.ID = f"{ff_rx.__class__.__name__}({self.point[0]:g},{self.point[1]:g},{self.point[2]:g})"
+        else:
+            ff_rx.ID = self.id
+
+        # Set allowable outputs
+        allowableoutputs = ["Ex", "Ey", "Ez", "Hx", "Hy", "Hz"]
+
+        if self.outputs is None:
+            self.outputs = allowableoutputs
+
+        # Check and add field output names
+        for field in self.outputs:
+            if field not in allowableoutputs:
+                raise ValueError(
+                    f"{self.params_str()} contains an output "
+                    f"type that is not allowable. Allowable "
+                    f"outputs are {allowableoutputs}."
+                )
+            ff_rx.outputs[field] = None  # Will be filled after transformation
+
+        grid.farfield_rxs.append(ff_rx)
+
+        logger.info(
+            f"{self.grid_name(grid)}Farfield receiver at {self.point[0]:g}m, "
+            f"{self.point[1]:g}m, {self.point[2]:g}m using nearfield surface "
+            f"'{self.surface_id}' with output component(s) {', '.join(self.outputs)} created."
+        )
+
+
 class Material(GridUserObject):
     """Specifies a material in the model described by a set of constitutive
         parameters.

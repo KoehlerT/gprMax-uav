@@ -258,6 +258,8 @@ def check_cmd_names(processedlines, checkessential=True):
             "#snapshot",
             "#pml_cfs",
             "#include_file",
+            "#nearfield_surface",
+            "#farfield_rx",
         ]
     }
 

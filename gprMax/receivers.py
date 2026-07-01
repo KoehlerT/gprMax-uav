@@ -25,6 +25,90 @@ import gprMax.config as config
 logger = logging.getLogger(__name__)
 
 
+class NearfieldSurface:
+    """Stores tangential E and H fields on a rectangular closed surface for nearfield-to-farfield transformation."""
+
+    def __init__(self):
+        self.ID: str
+        self.lower = np.zeros(3, dtype=np.int32)
+        self.upper = np.zeros(3, dtype=np.int32)
+        # Field storage for each face of the box
+        # Each face stores tangential E and H components
+        # Faces: x=lower, x=upper, y=lower, y=upper, z=lower, z=upper
+        self.fields = {}
+
+    def initialize_field_storage(self, G):
+        """Initialize field storage arrays for all 6 faces of the box.
+
+        For each face, we need to store the tangential E and H field components.
+        The storage is organized as a dictionary with face names as keys.
+
+        Args:
+            G: FDTDGrid class describing a grid in a model.
+        """
+        iterations = G.iterations
+        dtype = config.sim_config.dtypes["float_or_double"]
+
+        # Calculate number of cells on each face
+        nx = self.upper[0] - self.lower[0]
+        ny = self.upper[1] - self.lower[1]
+        nz = self.upper[2] - self.lower[2]
+
+        # Face at x = lower (normal in -x direction)
+        # Tangential components: Ey, Ez, Hy, Hz
+        self.fields['x_lower'] = {
+            'Ey': np.zeros((ny + 1, nz + 1, iterations), dtype=dtype),
+            'Ez': np.zeros((ny + 1, nz + 1, iterations), dtype=dtype),
+            'Hy': np.zeros((ny + 1, nz + 1, iterations), dtype=dtype),
+            'Hz': np.zeros((ny + 1, nz + 1, iterations), dtype=dtype),
+        }
+
+        # Face at x = upper (normal in +x direction)
+        # Tangential components: Ey, Ez, Hy, Hz
+        self.fields['x_upper'] = {
+            'Ey': np.zeros((ny + 1, nz + 1, iterations), dtype=dtype),
+            'Ez': np.zeros((ny + 1, nz + 1, iterations), dtype=dtype),
+            'Hy': np.zeros((ny + 1, nz + 1, iterations), dtype=dtype),
+            'Hz': np.zeros((ny + 1, nz + 1, iterations), dtype=dtype),
+        }
+
+        # Face at y = lower (normal in -y direction)
+        # Tangential components: Ex, Ez, Hx, Hz
+        self.fields['y_lower'] = {
+            'Ex': np.zeros((nx + 1, nz + 1, iterations), dtype=dtype),
+            'Ez': np.zeros((nx + 1, nz + 1, iterations), dtype=dtype),
+            'Hx': np.zeros((nx + 1, nz + 1, iterations), dtype=dtype),
+            'Hz': np.zeros((nx + 1, nz + 1, iterations), dtype=dtype),
+        }
+
+        # Face at y = upper (normal in +y direction)
+        # Tangential components: Ex, Ez, Hx, Hz
+        self.fields['y_upper'] = {
+            'Ex': np.zeros((nx + 1, nz + 1, iterations), dtype=dtype),
+            'Ez': np.zeros((nx + 1, nz + 1, iterations), dtype=dtype),
+            'Hx': np.zeros((nx + 1, nz + 1, iterations), dtype=dtype),
+            'Hz': np.zeros((nx + 1, nz + 1, iterations), dtype=dtype),
+        }
+
+        # Face at z = lower (normal in -z direction)
+        # Tangential components: Ex, Ey, Hx, Hy
+        self.fields['z_lower'] = {
+            'Ex': np.zeros((nx + 1, ny + 1, iterations), dtype=dtype),
+            'Ey': np.zeros((nx + 1, ny + 1, iterations), dtype=dtype),
+            'Hx': np.zeros((nx + 1, ny + 1, iterations), dtype=dtype),
+            'Hy': np.zeros((nx + 1, ny + 1, iterations), dtype=dtype),
+        }
+
+        # Face at z = upper (normal in +z direction)
+        # Tangential components: Ex, Ey, Hx, Hy
+        self.fields['z_upper'] = {
+            'Ex': np.zeros((nx + 1, ny + 1, iterations), dtype=dtype),
+            'Ey': np.zeros((nx + 1, ny + 1, iterations), dtype=dtype),
+            'Hx': np.zeros((nx + 1, ny + 1, iterations), dtype=dtype),
+            'Hy': np.zeros((nx + 1, ny + 1, iterations), dtype=dtype),
+        }
+
+
 class Rx:
     """Receiver output points."""
 
@@ -37,47 +121,46 @@ class Rx:
         self.outputs = {}
         self.coord = np.zeros(3, dtype=np.int32)
         self.coordorigin = np.zeros(3, dtype=np.int32)
-
+        
     @property
     def xcoord(self) -> int:
         return self.coord[0]
-
+    
     @xcoord.setter
     def xcoord(self, value: int):
         self.coord[0] = value
-
+    
     @property
     def ycoord(self) -> int:
         return self.coord[1]
-
     @ycoord.setter
     def ycoord(self, value: int):
         self.coord[1] = value
-
+    
     @property
     def zcoord(self) -> int:
         return self.coord[2]
-
+    
     @zcoord.setter
     def zcoord(self, value: int):
         self.coord[2] = value
-
+    
     @property
     def xcoordorigin(self) -> int:
         return self.coordorigin[0]
-
+    
     @xcoordorigin.setter
     def xcoordorigin(self, value: int):
         self.coordorigin[0] = value
-
+    
     @property
     def ycoordorigin(self) -> int:
         return self.coordorigin[1]
-
+    
     @ycoordorigin.setter
     def ycoordorigin(self, value: int):
         self.coordorigin[1] = value
-
+    
     @property
     def zcoordorigin(self) -> int:
         return self.coordorigin[2]
@@ -85,6 +168,15 @@ class Rx:
     @zcoordorigin.setter
     def zcoordorigin(self, value: int):
         self.coordorigin[2] = value
+
+class FarfieldRx:
+    """Farfield receiver for nearfield-to-farfield transformation."""
+
+    def __init__(self):
+        self.ID: str
+        self.outputs = {}
+        self.coord = np.zeros(3, dtype=np.float64)  # Observation point in meters
+        self.surface_id: str  # ID of the nearfield surface to use
 
 
 def htod_rx_arrays(G, queue=None, dev=None):
