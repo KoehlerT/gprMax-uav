@@ -104,7 +104,7 @@ class Waveform:
             if duration == 0.0:
                 raise ValueError(f"FMCW Waveform at {self.freq} '{self.ID}' has a duration of 0.0! Verify that the attribute isn't being lost during gprMax object copying.")
             
-            ampvalue = np.sin(2 * np.pi * ( self.freq * time + 0.5 * (self.bandwidth/self.duration) * time**2))
+            ampvalue = 0 if time > duration else np.sin(2 * np.pi * ( self.freq * time + 0.5 * (self.bandwidth/self.duration) * time**2)) 
         elif self.type == "gaussian":
             delay = time - self.chi
             ampvalue = np.exp(-self.zeta * delay**2)
